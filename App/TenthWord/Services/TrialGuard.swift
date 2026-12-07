@@ -109,6 +109,12 @@ final class TrialGuard {
     // MARK: - Пересчёт состояния
 
     func refresh() {
+        #if TENTHWORD_UNLOCKED
+        // Личная сборка «полный доступ»: ни триала, ни дневного лимита.
+        // Флаг включён только в конфигурации Unlocked (App/project.yml),
+        // а в App Store уходит архив из Release — туда это не попадёт.
+        state = .premium
+        #else
         if isPurchased {
             state = .premium
             return
@@ -118,6 +124,7 @@ final class TrialGuard {
         } else {
             state = .free(pagesLeftToday: budget.pagesLeftToday())
         }
+        #endif
     }
 
     /// `nil` — триал закончился.

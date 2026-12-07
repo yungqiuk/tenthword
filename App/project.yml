@@ -12,6 +12,16 @@ options:
   generateEmptyDirectories: true
   developmentLanguage: ru
 
+# Конфигурации сборки. Unlocked — личная сборка «полный доступ» для своего
+# устройства: собирается как Release, но включает флаг TENTHWORD_UNLOCKED,
+# который снимает триал и дневной лимит. В Release этого флага нет, а архив
+# для App Store собирается именно из Release, — значит, такая сборка
+# в магазин попасть не может.
+configs:
+  Debug: debug
+  Release: release
+  Unlocked: release
+
 packages:
   ReaderCore:
     path: ../Core
@@ -96,6 +106,9 @@ targets:
         # при автоматической подписи это конфликт, сборка падает.
         DEVELOPMENT_TEAM: 78LF5PH522
         CODE_SIGN_STYLE: Automatic
+      configs:
+        Unlocked:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: TENTHWORD_UNLOCKED
 
 schemes:
   TenthWord:
