@@ -472,6 +472,31 @@ xcodebuild -exportArchive -archivePath build/TenthWord.xcarchive -exportOptionsP
 Промотекст и ключевые слова, в отличие от описания, меняются без новой
 версии — прямо на опубликованной.
 
+### What's New для 1.1
+
+Русская:
+
+```
+• Поддержка iPad. Раньше приложение открывалось в телефонном окне — теперь это настоящая планшетная версия, с поворотом экрана.
+• В альбомной ориентации страница делится на две колонки, как книжный разворот. Выключается в «Оформлении».
+• Текст .txt больше не разваливается: книги с ручными переносами строк читаются абзацами, как и задумано.
+```
+
+Английская:
+
+```
+• iPad support. The app used to open in an iPhone-sized window; this is a real tablet version now, with rotation.
+• In landscape the page splits into two columns, like an open book. Can be turned off in Appearance.
+• Plain-text books no longer fall apart: hard-wrapped .txt files now read as proper paragraphs.
+```
+
+**Скриншоты для iPad обязательны.** Поддержка планшета объявлена, поэтому
+App Store Connect потребует комплект для 13-дюймового iPad. Готовые лежат
+в `design/screenshots-ipad/` — четыре файла 2064×2752, грузить в слот
+**iPad 13" Display**. Набор для iPhone (`design/screenshots/`) остаётся
+как был. Экран настроек в планшетный набор не вошёл намеренно: на нём
+видна цена покупки, а она в каждом регионе своя.
+
 ### What's New для 1.0.1
 
 Поле заполняется в обеих локализациях. Русская:

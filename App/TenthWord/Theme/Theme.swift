@@ -118,6 +118,11 @@ final class Theme {
     var pageTurn: PageTurn { didSet { save() } }
     var textAlign: TextAlign { didSet { save() } }
 
+    /// Делить ли страницу на две колонки в альбомной ориентации — как книжный
+    /// разворот. Работает только там, где экран широкий: на телефоне и на
+    /// планшете в портретной ориентации колонка всегда одна.
+    var twoColumns: Bool { didSet { save() } }
+
     var background: Color { Color(hex: backgroundHex) }
     var text: Color { Color(hex: textHex) }
     var accent: Color { Color(hex: accentHex) }
@@ -198,6 +203,9 @@ final class Theme {
         marker = Marker(rawValue: defaults.string(forKey: Keys.marker) ?? "") ?? .color
         pageTurn = PageTurn(rawValue: defaults.string(forKey: Keys.pageTurn) ?? "") ?? .horizontal
         textAlign = TextAlign(rawValue: defaults.string(forKey: Keys.textAlign) ?? "") ?? .ragged
+        // По умолчанию включено: на широком экране разворот — это то,
+        // как книга выглядит в бумаге.
+        twoColumns = defaults.object(forKey: Keys.twoColumns) as? Bool ?? true
     }
 
     private enum Keys {
@@ -211,6 +219,7 @@ final class Theme {
         static let marker = "theme.marker"
         static let pageTurn = "reading.pageTurn"
         static let textAlign = "reading.textAlign"
+        static let twoColumns = "reading.twoColumns"
     }
 
     private func save() {
@@ -225,6 +234,7 @@ final class Theme {
         defaults.set(marker.rawValue, forKey: Keys.marker)
         defaults.set(pageTurn.rawValue, forKey: Keys.pageTurn)
         defaults.set(textAlign.rawValue, forKey: Keys.textAlign)
+        defaults.set(twoColumns, forKey: Keys.twoColumns)
     }
 }
 

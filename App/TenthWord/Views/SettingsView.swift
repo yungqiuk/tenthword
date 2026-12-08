@@ -50,6 +50,13 @@ struct SettingsView: View {
                     Picker("Выключка", selection: $theme.textAlign) {
                         ForEach(Theme.TextAlign.allCases) { Text($0.label).tag($0) }
                     }
+                    // Разворот возможен только на планшете: телефон заперт
+                    // в портретной ориентации, делить там нечего. Проверяем
+                    // именно устройство, а не класс размера: внутри шторки
+                    // он компактный даже на планшете.
+                    if ReadingColumn.spreadPossible {
+                        Toggle("Две колонки в альбомной", isOn: $theme.twoColumns)
+                    }
                     sample
                 }
 

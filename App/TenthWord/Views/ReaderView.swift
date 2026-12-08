@@ -34,8 +34,11 @@ struct ReaderView: View {
     @State private var pageStarts: [Int] = []
     @State private var pageIndex = 0
 
-    /// Размер, под который посчитана вёрстка. Изменился — пересчитываем.
+    /// Размер одной колонки, под который посчитана вёрстка.
     @State private var layoutSize: CGSize = .zero
+
+    /// Сколько страниц показано разом: одна или книжный разворот из двух.
+    @State private var columns = 1
     @State private var isLoading = true
     @State private var isPaginating = false
     @State private var tapped: Candidate?
@@ -88,43 +91,59 @@ struct ReaderView: View {
 
     // MARK: - Текст
 
-    /// Соседние страницы держим смонтированными: только так перелистывание
+    /// Соседние развороты держим смонтированными: только так перелистывание
     /// может идти за пальцем, а не проигрываться после отпускания.
-    private var visiblePages: [Int] {
-        [pageIndex - 1, pageIndex, pageIndex + 1].filter { pageStarts.indices.contains($0) }
+    /// Разворот обозначается номером своей первой страницы.
+    private var visibleSheets: [Int] {
+        [pageIndex - columns, pageIndex, pageIndex + columns]
+            .filter { pageStarts.indices.contains($0) }
+    }
+
+    /// Страницы одного разворота. В конце книги вторая колонка может
+    /// не набраться — тогда разворот состоит из одной страницы.
+    private func pages(ofSheet start: Int) -> [Int] {
+        (start..<(start + columns)).filter { pageStarts.indices.contains($0) }
     }
 
     private var page: some View {
         GeometryReader { geometry in
-            let size = ReadingColumn.size(in: geometry.size)
+            let layout = ReadingColumn.layout(in: geometry.size, spread: theme.twoColumns)
             ZStack {
-                ForEach(visiblePages, id: \.self) { index in
-                    PageView(attributed: attributed(ofPage: index)) { ordinal in
-                        tapped = plan?.candidate(atOrdinal: ordinal)
+                ForEach(visibleSheets, id: \.self) { start in
+                    HStack(spacing: ReadingColumn.gutter) {
+                        ForEach(pages(ofSheet: start), id: \.self) { index in
+                            PageView(attributed: attributed(ofPage: index)) { ordinal in
+                                tapped = plan?.candidate(atOrdinal: ordinal)
+                            }
+                            .frame(width: layout.column.width,
+                                   height: layout.column.height,
+                                   alignment: .topLeading)
+                        }
                     }
-                    .frame(width: size.width, height: size.height, alignment: .topLeading)
                     .padding(.horizontal, 22)
                     .padding(.vertical, 18)
-                    .offset(shift(ofPage: index))
+                    .offset(shift(ofSheet: start))
                 }
             }
             // Полоса страниц ровно в одну страницу шириной, и подрезка по ней:
             // иначе соседняя страница просвечивает сквозь верхнюю панель
             // и вылезает на поля широкого экрана.
-            .frame(width: ReadingColumn.span(of: size).width,
-                   height: ReadingColumn.span(of: size).height)
+            .frame(width: layout.content.width, height: layout.content.height)
             .clipped()
             .contentShape(Rectangle())
             .gesture(turnGesture)
-            // На планшете колонка у́же экрана — значит, её надо поставить
+            // В развороте полоса у́же экрана — значит, её надо поставить
             // посередине, а не прижать к левому краю.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .task(id: size) {
-                screenSpan = ReadingColumn.span(of: size)
-                // Поворот экрана или первый показ: страницы считаются
-                // под конкретную ширину и высоту.
-                guard size.width > 1, size.height > 1, size != layoutSize else { return }
-                layoutSize = size
+            .task(id: layout) {
+                screenSpan = layout.content
+                // Поворот экрана, переключение разворота или первый показ:
+                // страницы считаются под конкретную ширину колонки.
+                guard layout.column.width > 1, layout.column.height > 1,
+                      layout.column != layoutSize || layout.columns != columns else { return }
+                layoutSize = layout.column
+                columns = layout.columns
+                pageIndex = alignedPage(pageIndex)
                 await rebuildLayout()
             }
         }
@@ -159,10 +178,10 @@ struct ReaderView: View {
         theme.pageTurn == .horizontal ? screenSpan.width : screenSpan.height
     }
 
-    /// Положение страницы относительно текущей. Соседние стоят ровно
+    /// Положение разворота относительно текущего. Соседние стоят ровно
     /// на экран в стороне и въезжают следом за пальцем.
-    private func shift(ofPage index: Int) -> CGSize {
-        let delta = CGFloat(index - pageIndex) * span + dragOffset
+    private func shift(ofSheet start: Int) -> CGSize {
+        let delta = CGFloat((start - pageIndex) / columns) * span + dragOffset
         return theme.pageTurn == .horizontal
             ? CGSize(width: delta, height: 0)
             : CGSize(width: 0, height: delta)
@@ -195,7 +214,7 @@ struct ReaderView: View {
     /// На первой и последней странице палец вязнет — вместо мёртвого упора.
     private func resisted(_ raw: CGFloat) -> CGFloat {
         let beforeFirst = pageIndex == 0 && raw > 0
-        let afterLast = pageIndex >= pageStarts.count - 1 && raw < 0
+        let afterLast = pageIndex + columns >= pageStarts.count && raw < 0
         return (beforeFirst || afterLast) ? raw / 3 : raw
     }
 
@@ -206,14 +225,20 @@ struct ReaderView: View {
     }
 
     func turnPage(forward: Bool) {
-        let next = pageIndex + (forward ? 1 : -1)
+        let next = pageIndex + (forward ? columns : -columns)
         guard pageStarts.indices.contains(next) else { settle(); return }
 
         // Бесплатный лимит считается перелистываниями, а не временем на экране.
-        if forward, !trial.registerPageTurn() {
-            settle()
-            showsPaywall = true
-            return
+        // На развороте открываются две страницы — и засчитываются обе,
+        // иначе на планшете бесплатный день оказался бы вдвое длиннее.
+        if forward {
+            var allowed = true
+            for _ in 0..<columns where !trial.registerPageTurn() { allowed = false }
+            guard allowed else {
+                settle()
+                showsPaywall = true
+                return
+            }
         }
 
         // Страница доезжает до края, и только потом лента переставляется
@@ -229,6 +254,20 @@ struct ReaderView: View {
             }
             rememberPosition()
         }
+    }
+
+    /// Номер страницы для панели. На развороте — обе: «12–13 / 560».
+    private var pageLabel: String {
+        let total = max(pageStarts.count, 1)
+        let last = min(pageIndex + columns, total)
+        let shown = last > pageIndex + 1 ? "\(pageIndex + 1)–\(last)" : "\(pageIndex + 1)"
+        return isPaginating ? "\(shown) / …" : "\(shown) / \(total)"
+    }
+
+    /// Разворот всегда начинается со страницы, кратной числу колонок, —
+    /// иначе при повороте экрана текст съезжает на колонку.
+    private func alignedPage(_ index: Int) -> Int {
+        max(0, index - index % columns)
     }
 
     /// Позиция читателя — смещение в исходном тексте книги.
@@ -290,8 +329,7 @@ struct ReaderView: View {
         ToolbarItem(placement: .principal) {
             // Пока книга досчитывается, вместо числа страниц — многоточие:
             // растущее на глазах «560» читалось бы как сбой.
-            Text(isPaginating ? "\(pageIndex + 1) / …"
-                              : "\(pageIndex + 1) / \(max(pageStarts.count, 1))")
+            Text(pageLabel)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(theme.text.opacity(0.6))
         }
@@ -418,7 +456,7 @@ struct ReaderView: View {
             // останется верным и после того, как досчитается остальное.
             pageStarts = starts
             if starts.last ?? 0 > target {
-                pageIndex = starts.lastIndex { $0 <= target } ?? 0
+                pageIndex = alignedPage(starts.lastIndex { $0 <= target } ?? 0)
                 settledOnPage = true
                 isLoading = false
                 #if DEBUG
@@ -433,7 +471,7 @@ struct ReaderView: View {
         // до двадцатой страницы не долистает.
         pageStarts = complete
         if !settledOnPage {
-            pageIndex = complete.lastIndex { $0 <= target } ?? 0
+            pageIndex = alignedPage(complete.lastIndex { $0 <= target } ?? 0)
         }
     }
 
@@ -471,27 +509,54 @@ struct ReaderView: View {
     }
 }
 
-/// Колонка с текстом и поля вокруг неё.
+/// Как книга раскладывается по экрану: одна колонка или книжный разворот.
+///
+/// Разворот — только в альбомной ориентации и только если место есть.
+/// Решает форма экрана, а не класс устройства: то же правило само собой
+/// отрабатывает в половине экрана при многозадачности.
 enum ReadingColumn {
+
+    /// Промежуток между колонками, он же поле у края.
+    static let gutter: CGFloat = 44
+
+    /// У́же этого вторую колонку не ставим: лучше одна нормальная.
+    static let minimumMeasure: CGFloat = 440
+
+    /// Есть ли на этом устройстве смысл в развороте. Телефон заперт
+    /// в портретной ориентации — там делить нечего, и переключателя
+    /// в настройках быть не должно.
+    static var spreadPossible: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
+    }
 
     /// Поля вокруг текста: 22 по бокам и 18 сверху и снизу.
     static let horizontalPadding: CGFloat = 44
     static let verticalPadding: CGFloat = 36
 
-    /// Размер самой колонки — под него считаются страницы.
-    ///
-    /// Текст занимает всю ширину экрана. Потолок в 640 точек был сделан
-    /// и снят по решению заказчика: длинную строку он предпочитает узкой
-    /// колонке с полями. Кому строка окажется длинной — у того есть размер
-    /// шрифта в «Оформлении»: крупнее шрифт, меньше знаков в строке.
-    static func size(in screen: CGSize) -> CGSize {
-        CGSize(width: screen.width - horizontalPadding,
-               height: screen.height - verticalPadding)
+    /// Размеры одной колонки и всей полосы вместе с полями.
+    struct Layout: Equatable {
+        let columns: Int
+        let column: CGSize
+        let content: CGSize
     }
 
-    /// Колонка вместе с полями. На столько уезжает страница при перелистывании.
-    static func span(of column: CGSize) -> CGSize {
-        CGSize(width: column.width + horizontalPadding,
-               height: column.height + verticalPadding)
+    static func layout(in screen: CGSize, spread: Bool) -> Layout {
+        let available = CGSize(width: screen.width - horizontalPadding,
+                               height: screen.height - verticalPadding)
+
+        // Портретный экран не делим никогда: две узкие колонки в столбик
+        // читаются хуже одной широкой.
+        let landscape = available.width > available.height
+        let fitsTwo = spread && landscape
+            && available.width >= minimumMeasure * 2 + gutter
+        let count = fitsTwo ? 2 : 1
+        let width = fitsTwo ? (available.width - gutter) / 2 : available.width
+
+        return Layout(
+            columns: count,
+            column: CGSize(width: width, height: available.height),
+            content: CGSize(width: width * CGFloat(count)
+                                + CGFloat(count - 1) * gutter + horizontalPadding,
+                            height: available.height + verticalPadding))
     }
 }
