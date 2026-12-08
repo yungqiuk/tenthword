@@ -58,7 +58,52 @@ enum BookImporter {
             ?? String(decoding: data, as: UTF8.self)
 
         return Result(title: url.deletingPathExtension().lastPathComponent,
-                      author: "", text: normalize(text), cover: nil, format: "txt")
+                      author: "", text: normalize(unwrap(text)), cover: nil, format: "txt")
+    }
+
+    /// Разворачивает жёсткие переносы строк.
+    ///
+    /// В .txt строки почти всегда перенесены вручную на 70–80 знаков,
+    /// а абзацы отделены пустой строкой. Без этого шага каждая строка
+    /// становится отдельным абзацем: книга выглядит разорванной, и на
+    /// широком экране это особенно заметно — короткая строка, провал,
+    /// короткая строка.
+    ///
+    /// EPUB и FB2 сюда не попадают: там и так один абзац на строку.
+    static func unwrap(_ text: String) -> String {
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+
+        // Пустых строк нет вовсе — значит, абзац и есть строка, и склеивать
+        // нечего. Иначе такая книга слиплась бы в один сплошной кусок.
+        guard normalized.range(of: "\n[ \t]*\n", options: .regularExpression) != nil else {
+            return normalized
+        }
+
+        var paragraphs: [String] = []
+        var current: [String] = []
+
+        func flush() {
+            guard !current.isEmpty else { return }
+            paragraphs.append(current.joined(separator: " "))
+            current = []
+        }
+
+        for raw in normalized.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty {
+                flush()
+                continue
+            }
+            // Реплика начинает свой абзац, даже если пустой строки перед ней
+            // нет: иначе диалог склеится в одну простыню.
+            if let first = line.first, first == "—" || first == "–" {
+                flush()
+            }
+            current.append(line)
+        }
+        flush()
+
+        return paragraphs.joined(separator: "\n")
     }
 
     // MARK: - FB2
