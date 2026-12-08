@@ -12,12 +12,18 @@ struct LibraryView: View {
     @Environment(Theme.self) private var theme
     @Environment(TrialGuard.self) private var trial
     @Environment(Inbox.self) private var inbox
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @Query(sort: \Book.lastOpenedAt, order: .reverse) private var books: [Book]
 
     @State private var isImporting = false
 
-    private let columns = [GridItem(.adaptive(minimum: 140), spacing: 16)]
+    /// На планшете обложки крупнее: при минимуме в 140 точек на тринадцати
+    /// дюймах получается восемь крошечных колонок вместо полки с книгами.
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: horizontalSizeClass == .regular ? 200 : 140),
+                  spacing: 16)]
+    }
 
     var body: some View {
         // Путь навигации лежит в `Inbox`: книгу могут прислать извне, когда

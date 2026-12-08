@@ -96,8 +96,7 @@ struct ReaderView: View {
 
     private var page: some View {
         GeometryReader { geometry in
-            let size = CGSize(width: geometry.size.width - 44,
-                              height: geometry.size.height - 36)
+            let size = ReadingColumn.size(in: geometry.size)
             ZStack {
                 ForEach(visiblePages, id: \.self) { index in
                     PageView(attributed: attributed(ofPage: index)) { ordinal in
@@ -109,13 +108,19 @@ struct ReaderView: View {
                     .offset(shift(ofPage: index))
                 }
             }
-            // Без подрезки соседняя страница просвечивает сквозь верхнюю
-            // панель: она стоит ровно на экран выше, а панель полупрозрачна.
+            // Полоса страниц ровно в одну страницу шириной, и подрезка по ней:
+            // иначе соседняя страница просвечивает сквозь верхнюю панель
+            // и вылезает на поля широкого экрана.
+            .frame(width: ReadingColumn.span(of: size).width,
+                   height: ReadingColumn.span(of: size).height)
             .clipped()
             .contentShape(Rectangle())
             .gesture(turnGesture)
-            .task(id: geometry.size) { screenSpan = geometry.size }
+            // На планшете колонка у́же экрана — значит, её надо поставить
+            // посередине, а не прижать к левому краю.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .task(id: size) {
+                screenSpan = ReadingColumn.span(of: size)
                 // Поворот экрана или первый показ: страницы считаются
                 // под конкретную ширину и высоту.
                 guard size.width > 1, size.height > 1, size != layoutSize else { return }
@@ -463,5 +468,35 @@ struct ReaderView: View {
             Task { await buildPrepared() }   // слово освободило свой процент
         }
         save()
+    }
+}
+
+/// Колонка с текстом: насколько широкой ей быть на данном экране.
+///
+/// На телефоне колонка занимает всю ширину, как и занимала. На планшете
+/// упирается в потолок и становится у́же экрана — поэтому её центрируют.
+/// Решает ширина экрана, а не класс устройства: то же правило само собой
+/// отрабатывает в половине экрана при многозадачности и в окне на Mac.
+enum ReadingColumn {
+
+    /// Шире строку не делаем, даже когда место есть. Строка во всю ширину
+    /// тринадцатидюймового экрана — это больше ста знаков: глаз не находит
+    /// начало следующей строки, и читать становится физически трудно.
+    static let maximumMeasure: CGFloat = 640
+
+    /// Поля вокруг текста: 22 по бокам и 18 сверху и снизу.
+    static let horizontalPadding: CGFloat = 44
+    static let verticalPadding: CGFloat = 36
+
+    /// Размер самой колонки — под него считаются страницы.
+    static func size(in screen: CGSize) -> CGSize {
+        CGSize(width: min(screen.width - horizontalPadding, maximumMeasure),
+               height: screen.height - verticalPadding)
+    }
+
+    /// Колонка вместе с полями. На столько уезжает страница при перелистывании.
+    static func span(of column: CGSize) -> CGSize {
+        CGSize(width: column.width + horizontalPadding,
+               height: column.height + verticalPadding)
     }
 }

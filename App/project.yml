@@ -64,6 +64,13 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        # На планшете поворот обязателен: читают и стоя, и лёжа, а разворот
+        # в две колонки имеет смысл именно в альбомной ориентации.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         # Типы книг, которые приложение открывает. Благодаря этому «Десятое слово»
         # появляется в меню «Поделиться» и в «Открыть с помощью».
         CFBundleDocumentTypes:
@@ -96,10 +103,9 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         DEVELOPMENT_ASSET_PATHS: ""
-        # Только iPhone. iPad — после первого релиза (docs/ROADMAP.md);
-        # заявленная поддержка iPad потребовала бы отдельных скриншотов
-        # для ревью и вёрстки в две колонки.
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone и iPad. На планшете читалка раскладывается в разворот
+        # из двух колонок, см. Spread в ReaderView.
+        TARGETED_DEVICE_FAMILY: "1,2"
         # Подпись автоматическая: Xcode сам берёт сертификат и профиль
         # команды 78LF5PH522 — для отладки Development, для архива
         # Distribution. Задавать CODE_SIGN_IDENTITY руками нельзя:
